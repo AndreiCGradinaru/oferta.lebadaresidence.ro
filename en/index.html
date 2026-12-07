@@ -418,6 +418,12 @@ const STOC={"A4-6":"disponibil","A4-7":"disponibil","A4-405":"disponibil","A4-40
 const FORM_ENDPOINT="https://formsubmit.co/ajax/sales@lebadaresidence.ro";
 /* VAUNT: each request is also copied into VAUNT through a small PHP relay on lebadaresidence.ro (the API token stays on the server). Empty = off. */
 const VAUNT_RELAY="https://lebadaresidence.ro/vaunt-lead.php";
+/* ADS (Meta + Google Ads): fill in the IDs from Events Manager / Google Ads. While empty, nothing loads and no cookie banner is shown.
+   META_PIXEL_ID: e.g. "1234567890123456" · GADS_ID: e.g. "AW-123456789" · GADS_LEAD_LABEL: label of the "Viewing request" conversion (e.g. "AbCdEfGh123") */
+const META_PIXEL_ID="";
+const GADS_ID="";
+const GADS_LEAD_LABEL="";
+const CK_TXT="We use cookies to measure how well our ads on Facebook, Instagram and Google perform. Do you agree?",CK_YES="Accept",CK_NO="Decline";
 /* ============================================ */
 
 Object.keys(STOC).forEach(k=>{if(status[k]!==undefined&&STATUS_LABEL[STOC[k]])status[k]=STOC[k]});
@@ -460,6 +466,7 @@ Andrei Grădinaru`;
     const r=await fetch(FORM_ENDPOINT,{method:"POST",headers:{"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify(lead)});
     const j=await r.json().catch(()=>({}));
     if(!r.ok||String(j.success)!=="true")throw new Error(j.message||r.status);
+    track("Lead",unit);
     f.reset();renderSelect();
     showMsg("Your request has been received. We will call you to confirm the time.","ok");
   }catch(err){
@@ -468,6 +475,35 @@ Andrei Grădinaru`;
 });
 
 renderAll();
+
+/* Ad measurement: loads the Meta Pixel / Google tag only after the visitor accepts cookies. */
+const ADS_ON=!!(META_PIXEL_ID||GADS_ID);let adsReady=false;
+function adsLoad(){
+  if(adsReady||!ADS_ON)return;adsReady=true;
+  if(META_PIXEL_ID){!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version="2.0";n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,"script","https://connect.facebook.net/en_US/fbevents.js");fbq("init",META_PIXEL_ID);fbq("track","PageView")}
+  if(GADS_ID){const g=document.createElement("script");g.async=true;g.src="https://www.googletagmanager.com/gtag/js?id="+GADS_ID;document.head.appendChild(g);window.dataLayer=window.dataLayer||[];window.gtag=function(){dataLayer.push(arguments)};gtag("consent","default",{ad_storage:"granted",ad_user_data:"granted",ad_personalization:"granted",analytics_storage:"granted"});gtag("js",new Date());gtag("config",GADS_ID)}
+}
+function track(kind,unit){
+  if(!adsReady)return;
+  try{
+    if(window.fbq)fbq("track",kind,unit?{content_name:unit}:{});
+    if(window.gtag&&kind==="Lead"&&GADS_LEAD_LABEL)gtag("event","conversion",{send_to:GADS_ID+"/"+GADS_LEAD_LABEL});
+  }catch(_){}
+}
+(function(){
+  if(!ADS_ON)return;
+  let c=null;try{c=localStorage.getItem("llr_ck")}catch(_){}
+  if(c==="da"){adsLoad();return}
+  if(c==="nu")return;
+  const b=document.createElement("div");b.className="ckbar";b.setAttribute("role","dialog");b.setAttribute("aria-live","polite");
+  b.innerHTML='<p></p><div><button type="button" class="ck-no"></button><button type="button" class="ck-yes"></button></div>';
+  b.querySelector("p").textContent=CK_TXT;b.querySelector(".ck-yes").textContent=CK_YES;b.querySelector(".ck-no").textContent=CK_NO;
+  const st=document.createElement("style");st.textContent=".ckbar{position:fixed;left:12px;right:12px;bottom:12px;z-index:9999;max-width:760px;margin:0 auto;background:#0f2238;color:#fff;border:1px solid rgba(201,169,97,.5);border-radius:10px;padding:14px 16px;display:flex;gap:14px;align-items:center;flex-wrap:wrap;font:14px/1.45 Montserrat,system-ui,sans-serif;box-shadow:0 8px 30px rgba(0,0,0,.3)}.ckbar p{margin:0;flex:1 1 320px}.ckbar div{display:flex;gap:8px}.ckbar button{font:inherit;font-weight:600;border-radius:6px;padding:8px 16px;cursor:pointer;border:1px solid #c9a961}.ck-yes{background:#c9a961;color:#0f2238}.ck-no{background:transparent;color:#fff}";
+  document.head.appendChild(st);document.body.appendChild(b);
+  const set=v=>{try{localStorage.setItem("llr_ck",v)}catch(_){}b.remove();if(v==="da")adsLoad()};
+  b.querySelector(".ck-yes").onclick=()=>set("da");b.querySelector(".ck-no").onclick=()=>set("nu");
+})();
+document.addEventListener("click",e=>{const a=e.target.closest&&e.target.closest('a[href^="tel:"],a[href^="https://wa.me"]');if(a)track("Contact")});
 
 /* Ambient lake ripples in the hero */
 (function(){
